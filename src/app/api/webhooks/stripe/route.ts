@@ -4,6 +4,7 @@ import type Stripe from "stripe";
 import { db } from "@/db/client";
 import { numbers, stripeEvents, subscriptions } from "@/db/schema";
 import { env } from "@/env";
+import { emailPaidInvoice } from "@/lib/billing/invoice-email";
 import { linkStripeSubscription, mapState } from "@/lib/billing/subscription";
 import { stripe } from "@/lib/billing/stripe";
 import { resumeSubaccount, suspendSubaccount } from "@/lib/twilio/master";
@@ -85,6 +86,9 @@ export async function POST(req: NextRequest) {
           await db.update(subscriptions).set({ state: "active", pastDueSince: null, suspendedAt: null, updatedAt: new Date() }).where(eq(subscriptions.clientId, row.clientId));
           if (row.state === "unpaid") await resumeClient(row.clientId);
         }
+        // Last on purpose: if the send fails the event is retried, and the
+        // state changes above are safe to repeat.
+        await emailPaidInvoice(row.clientId, inv);
         break;
       }
       default:
